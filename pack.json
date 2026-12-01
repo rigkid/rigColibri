@@ -1,0 +1,29 @@
+{
+  "name": "rigColibri",
+  "url": "https://github.com/rigkid/rigColibri.git",
+  "ref": "main",
+  "version": "0.1.0",
+  "author": "Rigkid",
+  "license": "MIT Rigkid Contributors",
+  "description": "Local colibri chat dock - shipped runtime, in-app model download into app data, CodeBridge file tools. No cloud token meter.",
+  "dependencies": [
+    {
+      "name": "rigAcp",
+      "url": "https://github.com/rigkid/rigAcp.git",
+      "ref": "main"
+    },
+    {
+      "name": "rigImGui",
+      "url": "https://github.com/rigkid/rigImGui.git",
+      "ref": "main"
+    },
+    {
+      "name": "rigComponent",
+      "url": "https://github.com/rigkid/rigComponent.git",
+      "ref": "main"
+    }
+  ],
+  "include_paths": [
+    "src"
+  ]
+}
