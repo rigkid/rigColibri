@@ -62,7 +62,8 @@ Opt-in author tool. Floor board is **Pi 5 + AI HAT+ 2** ([pi-host.md](../../docs
 
 ## Hero
 
-[`examples/example-colibri`](examples/example-colibri/) - Colibri dock + seeded `sample.py` under user data.
+- [`examples/example-colibri`](examples/example-colibri/) - Colibri dock + seeded `sample.py` under user data.
+- [`examples/example-rigworks`](examples/example-rigworks/) - Colibri grounded in RigWorks with live entity-creation tools and `.rig` export.
 
 ## Style
 

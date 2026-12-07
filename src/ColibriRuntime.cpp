@@ -388,19 +388,11 @@ bool ColibriRuntime::listCatalogModels(std::vector<ColibriModelInfo>& out) {
 		}
 	}
 
-	const auto start = text.find_first_of("[{");
-	if (start == std::string::npos) {
-		std::lock_guard lock(m_mu);
-		m_lastError = "coli setup --list returned no JSON";
-		spdlog::warn("[rigColibri] list output: {}", text.substr(0, 400));
-		return false;
-	}
 	json root;
-	try {
-		root = json::parse(text.substr(start));
-	} catch (const std::exception& e) {
+	if (!parseJsonFromOutput(text, root, true)) {
 		std::lock_guard lock(m_mu);
-		m_lastError = std::string("bad list JSON: ") + e.what();
+		m_lastError = summarizeCliError(text, "coli setup --list returned no JSON");
+		spdlog::warn("[rigColibri] list output: {}", text.substr(0, 600));
 		return false;
 	}
 
@@ -531,17 +523,10 @@ bool ColibriRuntime::statusJson(json& out) {
 			return false;
 		}
 	}
-	const auto start = text.find('{');
-	if (start == std::string::npos) {
+	if (!parseJsonFromOutput(text, out, false)) {
 		std::lock_guard lock(m_mu);
-		m_lastError = "coli status returned no JSON";
-		return false;
-	}
-	try {
-		out = json::parse(text.substr(start));
-	} catch (const std::exception& e) {
-		std::lock_guard lock(m_mu);
-		m_lastError = std::string("bad status JSON: ") + e.what();
+		m_lastError = summarizeCliError(text, "coli status returned no JSON");
+		spdlog::warn("[rigColibri] status output: {}", text.substr(0, 600));
 		return false;
 	}
 	return true;
@@ -569,19 +554,11 @@ bool ColibriRuntime::startServe() {
 		}
 	}
 
-	const auto start = text.find('{');
-	if (start == std::string::npos) {
-		std::lock_guard lock(m_mu);
-		m_lastError = "coli start returned no JSON";
-		spdlog::warn("[rigColibri] start output: {}", text.substr(0, 400));
-		return false;
-	}
 	json root;
-	try {
-		root = json::parse(text.substr(start));
-	} catch (const std::exception& e) {
+	if (!parseJsonFromOutput(text, root, false)) {
 		std::lock_guard lock(m_mu);
-		m_lastError = std::string("bad start JSON: ") + e.what();
+		m_lastError = summarizeCliError(text, "coli start returned no JSON");
+		spdlog::warn("[rigColibri] start output: {}", text.substr(0, 600));
 		return false;
 	}
 

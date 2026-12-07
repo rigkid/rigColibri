@@ -4,6 +4,7 @@
 #include "ecs/MEcs.h"
 #include "ColibriJson.h"
 #include "ColibriPaths.h"
+#include "SelectableText.h"
 
 #include <imgui.h>
 #include <chrono>
@@ -330,8 +331,8 @@ void ColibriWindow::drawInstall() {
 	const auto phase = colibriPhase();
 	const std::string status = colibriStatus();
 	const std::string modelsFolder = ColibriPaths::modelsDir();
-	ImGui::TextWrapped("%s", status.c_str());
-	ImGui::TextDisabled("Models folder: %s", modelsFolder.c_str());
+	selectableTextWrapped("##colibri_install_status", status);
+	selectableText("##colibri_models_folder", "Models folder: " + modelsFolder, true);
 	ImGui::Separator();
 
 	if (phase == ColibriPhase::NoRuntime || phase == ColibriPhase::Error) {
@@ -487,8 +488,10 @@ void ColibriWindow::drawTranscript() {
 	const float footer = footerHeight();
 	const float height = ImGui::GetContentRegionAvail().y - footer;
 	ImGui::BeginChild("colibri_transcript", ImVec2(0, height > 40.f ? height : 40.f), true);
-	for (const auto& line : lines) {
-		ImGui::TextWrapped("%s%s", prefixFor(line.kind), line.text.c_str());
+	for (size_t i = 0; i < lines.size(); ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		selectableTextWrapped("##line", std::string(prefixFor(lines[i].kind)) + lines[i].text);
+		ImGui::PopID();
 	}
 	if (m_scrollToBottom || m_chat.busy()) {
 		ImGui::SetScrollHereY(1.0f);
@@ -543,7 +546,7 @@ void ColibriWindow::renderContents() {
 	}
 
 	const std::string status = colibriStatus();
-	ImGui::TextDisabled("%s", status.c_str());
+	selectableText("##colibri_header_status", status, true);
 	ImGui::Separator();
 
 	const auto phase = colibriPhase();

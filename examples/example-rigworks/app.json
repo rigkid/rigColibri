@@ -1,0 +1,18 @@
+{
+  "name": "example-rigworks",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "rigColibri trained on RigWorks: local model creates and edits live POD scene entities and exports .rig documents",
+  "window": { "width": 1280, "height": 800, "title": "rigColibri - example-rigworks" },
+  "dependencies": [
+    { "name": "rigComponent", "url": "https://github.com/rigkid/rigComponent.git", "ref": "main" },
+    { "name": "rigSystems", "url": "https://github.com/rigkid/rigSystems.git", "ref": "main" },
+    { "name": "rigProject", "url": "https://github.com/rigkid/rigProject.git", "ref": "main" },
+    { "name": "rigImGui", "url": "https://github.com/rigkid/rigImGui.git", "ref": "main" },
+    { "name": "rigAcp", "url": "https://github.com/rigkid/rigAcp.git", "ref": "main" },
+    { "name": "rigLlmComponent", "url": "https://github.com/rigkid/rigLlmComponent.git", "ref": "main" },
+    { "name": "rigLlm", "url": "https://github.com/rigkid/rigLlm.git", "ref": "main" },
+    { "name": "rigColibri", "url": "https://github.com/rigkid/rigColibri.git", "ref": "main" }
+  ]
+}
+

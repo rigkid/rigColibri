@@ -85,8 +85,8 @@ void rigColibri::setup() {
 	}
 
 	if (auto* settings = engine->getSettingsManager()) {
-		settings->registerPreferences("rigColibri.agent", "rigColibri", &m_prefs,
-									  [this]() { applyPrefsToWindow(); });
+		settings->registerPreferences(
+			"rigColibri.agent", "rigColibri", &m_prefs, [this]() { applyPrefsToWindow(); }, "AI");
 		settings->clearDirty();
 	}
 

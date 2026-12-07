@@ -26,6 +26,7 @@ add_library(${PACK_NAME} STATIC
 	src/ColibriPaths.h
 	src/ColibriBackend.cpp
 	src/ColibriBackend.h
+	src/ColibriJson.cpp
 	src/ColibriJson.h
 	src/ColibriRuntime.cpp
 	src/ColibriRuntime.h
