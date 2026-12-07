@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Rigkid",
   "license": "MIT Rigkid Contributors",
-  "description": "Local colibri chat dock - shipped runtime, in-app model download into app data, CodeBridge file tools. No cloud token meter.",
+  "description": "Local colibri chat dock - shipped runtime, in-app model download into app data, CodeBridge file tools, and a colibri backend on rigLlm. No cloud token meter.",
   "dependencies": [
     {
       "name": "rigAcp",
@@ -20,6 +20,11 @@
     {
       "name": "rigComponent",
       "url": "https://github.com/rigkid/rigComponent.git",
+      "ref": "main"
+    },
+    {
+      "name": "rigLlm",
+      "url": "https://github.com/rigkid/rigLlm.git",
       "ref": "main"
     }
   ],

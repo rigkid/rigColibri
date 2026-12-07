@@ -4,13 +4,15 @@
 #include "core/pack/MPack.h"
 #include "core/util/AppPaths.h"
 #include "ecs/MEcs.h"
-#include "CAssetRef.h"
-#include "CCode.h"
 #include "packs/rigAcp/src/rigAcp.h"
 #include "packs/rigColibri/src/rigColibri.h"
 #include "packs/rigComponent/src/rigComponent.h"
 #include "packs/rigImGui/src/rigImGui.h"
+#include "packs/rigLlm/src/rigLlm.h"
+#include "packs/rigLlmComponent/src/rigLlmComponent.h"
 #include "packs/rigSystems/src/rigSystems.h"
+#include "CAssetRef.h"
+#include "CCode.h"
 
 #include <filesystem>
 #include <fstream>
@@ -52,6 +54,8 @@ void ColibriExampleApp::setup() {
 	packs->registerPack<rigkit::rigSystems>();
 	packs->registerPack<rigkit::rigImGui>();
 	packs->registerPack<rigkit::rigAcp>();
+	packs->registerPack<rigkit::rigLlmComponent>();
+	packs->registerPack<rigkit::rigLlm>();
 
 	rigkit::rigColibri::Options opts;
 	opts.registerWindow = true;

@@ -6,6 +6,8 @@ Local [colibri](https://github.com/JustVugg/colibri) chat inside a RigKit app. T
 
 Colibri is a separate C engine + Python gateway. This pack never compiles those engines. `rigcolibri_deploy(<target>)` copies a pinned release archive (and on Windows, embeddable CPython) into `<exeDir>/data/colibri/runtime`. Models download into a **shared** folder (`%LOCALAPPDATA%/RigKit/colibri/models` on Windows; override in Preferences or `RIGCOLIBRI_MODELS_DIR`) so every RigKit app on the machine reuses one copy. Sizes are large - the panel asks before downloading.
 
+Colibri also registers a `colibri` backend on **rigLlm** (the shared chat, tool loop and OpenAI client live there; this pack keeps install, catalog, download and serving). Add **rigLlm** to the app (`packs->registerPack<rigkit::rigLlm>()` before **rigColibri**) so other LLM panels can chat with it too.
+
 In-app file tasks use **rigAcp** `CodeBridge` (`read_text_file` / `write_text_file`). Writes wait for Allow. **rigAgentty** stays the cloud-agent panel.
 
 ## Usage

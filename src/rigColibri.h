@@ -2,9 +2,12 @@
 
 #include <string>
 
-#include "ColibriChat.h"
-#include "ColibriPrefs.h"
+#include <memory>
+
 #include "core/pack/IPack.h"
+#include "ColibriBackend.h"
+#include "ColibriPrefs.h"
+#include "LlmChat.h"
 
 namespace rigkit {
 
@@ -12,10 +15,11 @@ class ColibriWindow;
 
 /**
  * @brief Optional ImGui host for a local colibri model.
- * @details Ships the colibri runtime next to the exe via rigcolibri_deploy.
- *          Models download into a shared RigKit folder (prefs Models Dir) so
- *          apps on this machine reuse one copy. Chat is loopback only. File
- *          tools use **rigAcp** CodeBridge. Opt-in author tool.
+ * @details Ships the colibri runtime next to the exe via rigcolibri_deploy. Registers a
+ *
+ * `colibri` backend on **rigLlm** so any LLM panel can chat with it. Models download into a shared
+ * RigKit folder (prefs Models Dir) so apps on this machine reuse one copy. Chat is loopback only.
+ * File tools use **rigAcp** CodeBridge. Opt-in author tool.
  */
 class rigColibri : public IPack {
   public:
@@ -36,8 +40,8 @@ class rigColibri : public IPack {
 	const ColibriPrefs& prefs() const { return m_prefs; }
 	ColibriWindow* window() const { return m_window; }
 
-	/** @brief Register an OpenAI tool after setupAll (main-thread fn). */
-	void addTool(ColibriToolDef tool);
+	/** @brief Register an OpenAI tool on the Colibri panel chat after setupAll (main-thread fn). */
+	void addTool(LlmToolDef tool);
 
   private:
 	void applyPrefsToWindow();
@@ -45,6 +49,7 @@ class rigColibri : public IPack {
 
 	Options m_opts;
 	ColibriPrefs m_prefs;
+	std::shared_ptr<ColibriBackend> m_backend;
 	ColibriWindow* m_window = nullptr;
 };
 

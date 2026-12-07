@@ -1,12 +1,13 @@
 #include "ColibriRuntime.h"
 
-#include "ColibriHttp.h"
+#include "ColibriJson.h"
 #include "ColibriPaths.h"
+#include "LlmHttp.h"
 
-#include <chrono>
 #include <cctype>
-#include <fstream>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <spdlog/spdlog.h>
 #include <thread>
 
@@ -22,20 +23,6 @@ bool isPyLauncher(const std::string& python) {
 #else
 	return name == "py";
 #endif
-}
-
-std::string jsonString(const json& obj, const char* key, const std::string& fallback = {}) {
-	if (!obj.is_object() || !obj.contains(key) || obj[key].is_null() || !obj[key].is_string()) {
-		return fallback;
-	}
-	return obj[key].get<std::string>();
-}
-
-json jsonObject(const json& obj, const char* key) {
-	if (!obj.is_object() || !obj.contains(key) || !obj[key].is_object()) {
-		return json::object();
-	}
-	return obj[key];
 }
 
 std::uint16_t portFromOpenAiUrl(const std::string& url) {
@@ -351,8 +338,7 @@ bool ColibriRuntime::runCaptureUnlocked(const std::vector<std::string>& coliArgs
 		return false;
 	}
 
-	const auto deadline =
-		std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
 	while (proc.running()) {
 		proc.readAvailable(stdoutText);
 		if (std::chrono::steady_clock::now() > deadline) {
@@ -478,18 +464,12 @@ bool ColibriRuntime::selectInstalledModel(const std::string& modelDir, std::uint
 	m_setup.stop();
 	m_port = port;
 	m_modelId = fs::path(modelDir).filename().string();
-	std::vector<std::string> args = {"setup",
-									 "--yes",
-									 "--model-dir",
-									 modelDir,
-									 "--dir",
-									 ColibriPaths::modelsDir(),
-									 "--host",
-									 "127.0.0.1",
-									 "--port",
-									 std::to_string(port),
-									 "--ctx",
-									 std::to_string(m_contextTokens),
+	std::vector<std::string> args = {"setup",		"--yes",
+									 "--model-dir", modelDir,
+									 "--dir",		ColibriPaths::modelsDir(),
+									 "--host",		"127.0.0.1",
+									 "--port",		std::to_string(port),
+									 "--ctx",		std::to_string(m_contextTokens),
 									 "--no-start"};
 	appendSetupBackendFlags(args);
 	if (!runCaptureUnlocked(args, text, 180000)) {
@@ -518,18 +498,12 @@ bool ColibriRuntime::startModelDownload(const std::string& modelId, std::uint16_
 	m_port = port;
 	m_modelId = modelId;
 
-	std::vector<std::string> coliArgs = {"setup",
-										 "--yes",
-										 "--model",
-										 modelId,
-										 "--dir",
-										 ColibriPaths::modelsDir(),
-										 "--host",
-										 "127.0.0.1",
-										 "--port",
-										 std::to_string(port),
-										 "--ctx",
-										 std::to_string(m_contextTokens),
+	std::vector<std::string> coliArgs = {"setup",	  "--yes",
+										 "--model",	  modelId,
+										 "--dir",	  ColibriPaths::modelsDir(),
+										 "--host",	  "127.0.0.1",
+										 "--port",	  std::to_string(port),
+										 "--ctx",	  std::to_string(m_contextTokens),
 										 "--no-start"};
 	appendSetupBackendFlags(coliArgs);
 
@@ -670,13 +644,13 @@ ColibriRuntime::Health ColibriRuntime::probeHealth(std::string& detail) const {
 		detail = "no port yet";
 		return Health::Down;
 	}
-	ColibriHttpRequest req;
+	LlmHttpRequest req;
 	req.host = "127.0.0.1";
 	req.port = port;
 	req.method = "GET";
 	req.path = "/health";
 	req.timeoutMs = 2000;
-	const auto res = colibriHttp(req);
+	const auto res = llmHttp(req);
 	if (res.error.empty() && res.status == 200) {
 		detail = "healthy on 127.0.0.1:" + std::to_string(port);
 		return Health::Ok;

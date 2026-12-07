@@ -1,42 +1,17 @@
 #include "ColibriWindow.h"
 
-#include "ColibriHttp.h"
-#include "ColibriPaths.h"
 #include "core/RigKitEngine.h"
 #include "ecs/MEcs.h"
+#include "ColibriJson.h"
+#include "ColibriPaths.h"
 
-#include <chrono>
 #include <imgui.h>
+#include <chrono>
 #include <spdlog/spdlog.h>
 #include <thread>
 
 namespace rigkit {
 namespace {
-
-/** @brief Read a JSON string field; null / missing / wrong type -> @p fallback (no throw). */
-std::string jsonString(const json& obj, const char* key, const std::string& fallback = {}) {
-	if (!obj.is_object() || !obj.contains(key) || obj[key].is_null() || !obj[key].is_string()) {
-		return fallback;
-	}
-	return obj[key].get<std::string>();
-}
-
-json jsonObject(const json& obj, const char* key) {
-	if (!obj.is_object() || !obj.contains(key) || !obj[key].is_object()) {
-		return json::object();
-	}
-	return obj[key];
-}
-
-double jsonNumber(const json& obj, const char* key, double fallback = 0.0) {
-	if (!obj.is_object() || !obj.contains(key) || obj[key].is_null()) {
-		return fallback;
-	}
-	if (obj[key].is_number()) {
-		return obj[key].get<double>();
-	}
-	return fallback;
-}
 
 int composerResizeCallback(ImGuiInputTextCallbackData* data) {
 	if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
@@ -51,19 +26,19 @@ bool hasText(const std::string& text) {
 	return text.find_first_not_of(" \t\n\r") != std::string::npos;
 }
 
-const char* prefixFor(ColibriTranscriptLine::Kind kind) {
+const char* prefixFor(LlmTranscriptLine::Kind kind) {
 	switch (kind) {
-	case ColibriTranscriptLine::Kind::System:
+	case LlmTranscriptLine::Kind::System:
 		return "[sys] ";
-	case ColibriTranscriptLine::Kind::User:
+	case LlmTranscriptLine::Kind::User:
 		return "You: ";
-	case ColibriTranscriptLine::Kind::Assistant:
+	case LlmTranscriptLine::Kind::Assistant:
 		return "Colibri: ";
-	case ColibriTranscriptLine::Kind::Thought:
+	case LlmTranscriptLine::Kind::Thought:
 		return "[think] ";
-	case ColibriTranscriptLine::Kind::Tool:
+	case LlmTranscriptLine::Kind::Tool:
 		return "[tool] ";
-	case ColibriTranscriptLine::Kind::Error:
+	case LlmTranscriptLine::Kind::Error:
 		return "[err] ";
 	}
 	return "";
@@ -71,57 +46,69 @@ const char* prefixFor(ColibriTranscriptLine::Kind kind) {
 
 } // namespace
 
-ColibriWindow::ColibriWindow(const std::string& title) : ImGuiPanel(title) {
-	m_chat.setPhase(ColibriPhase::NoRuntime);
+ColibriWindow::ColibriWindow(const std::string& title) : ImGuiPanel(title) {}
+
+void ColibriWindow::bind(std::shared_ptr<ColibriBackend> backend) {
+	m_backend = std::move(backend);
+	m_chat.setEndpointSource([b = m_backend](LlmEndpoint& out) { return b->endpoint(out); });
+	m_chat.setSampling(0.7f, 0.95f, m_maxTokens);
+}
+
+ColibriPhase ColibriWindow::colibriPhase() const {
+	std::lock_guard lock(m_stateMu);
+	return m_phase;
+}
+
+void ColibriWindow::setColibriPhase(ColibriPhase phase) {
+	std::lock_guard lock(m_stateMu);
+	m_phase = phase;
+}
+
+std::string ColibriWindow::colibriStatus() const {
+	std::lock_guard lock(m_stateMu);
+	return m_status;
+}
+
+void ColibriWindow::setColibriStatus(std::string text) {
+	std::lock_guard lock(m_stateMu);
+	m_status = std::move(text);
 }
 
 void ColibriWindow::setWorkspace(const std::string& workspace) {
 	m_workspace = workspace;
-	m_chat.setWorkspace(workspace);
-}
-
-void ColibriWindow::setFixedPort(int port) {
-	m_fixedPort = port;
 }
 
 void ColibriWindow::setGenLimits(int maxTokens, int contextTokens) {
 	m_maxTokens = maxTokens > 0 ? maxTokens : 512;
 	m_contextTokens = contextTokens > 0 ? contextTokens : 4096;
-	m_chat.setMaxTokens(m_maxTokens);
-	m_runtime.setContextTokens(m_contextTokens);
+	m_chat.setSampling(0.7f, 0.95f, m_maxTokens);
+	runtime().setContextTokens(m_contextTokens);
 }
 
 void ColibriWindow::setGpuDevices(const std::string& devices) {
-	m_runtime.setGpuDevices(devices);
+	runtime().setGpuDevices(devices);
 }
 
 void ColibriWindow::setBackend(const std::string& backend) {
-	m_runtime.setBackend(backend);
-}
-
-std::uint16_t ColibriWindow::claimPort() const {
-	if (m_fixedPort > 0 && m_fixedPort < 65536) {
-		return static_cast<std::uint16_t>(m_fixedPort);
-	}
-	return colibriClaimFreePort();
+	runtime().setBackend(backend);
 }
 
 void ColibriWindow::refreshPhase() {
 	if (!ColibriPaths::runtimePresent()) {
-		m_chat.setPhase(ColibriPhase::NoRuntime);
-		m_chat.setStatusText("Runtime missing - rebuild with rigcolibri_deploy");
+		setColibriPhase(ColibriPhase::NoRuntime);
+		setColibriStatus("Runtime missing - rebuild with rigcolibri_deploy");
 		return;
 	}
-	if (!m_runtime.prepare()) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText(m_runtime.lastError());
+	if (!runtime().prepare()) {
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus(runtime().lastError());
 		return;
 	}
 }
 
 void ColibriWindow::refreshInstalled() {
 	std::vector<ColibriModelInfo> installed;
-	m_runtime.listInstalledModels(installed);
+	m_backend->rescan(installed);
 	{
 		std::lock_guard lock(m_listMu);
 		m_pendingInstalled = std::move(installed);
@@ -130,15 +117,15 @@ void ColibriWindow::refreshInstalled() {
 }
 
 void ColibriWindow::beginListCatalog() {
-	m_chat.setPhase(ColibriPhase::ListingModels);
-	m_chat.setStatusText("Listing catalog...");
+	setColibriPhase(ColibriPhase::ListingModels);
+	setColibriStatus("Listing catalog...");
 	m_showCatalog = true;
 	std::thread([this]() {
 		try {
 			std::vector<ColibriModelInfo> catalog;
-			if (!m_runtime.listCatalogModels(catalog)) {
-				m_chat.setPhase(ColibriPhase::Error);
-				m_chat.setStatusText(m_runtime.lastError());
+			if (!runtime().listCatalogModels(catalog)) {
+				setColibriPhase(ColibriPhase::Error);
+				setColibriStatus(runtime().lastError());
 				return;
 			}
 			{
@@ -146,20 +133,19 @@ void ColibriWindow::beginListCatalog() {
 				m_pendingCatalog = std::move(catalog);
 				m_havePendingCatalog = true;
 			}
-			m_chat.setPhase(ColibriPhase::ChoosingModel);
-			m_chat.setStatusText("Pick a catalog model to download into " +
-								 ColibriPaths::modelsDir());
+			setColibriPhase(ColibriPhase::ChoosingModel);
+			setColibriStatus("Pick a catalog model to download into " + ColibriPaths::modelsDir());
 		} catch (const std::exception& e) {
 			spdlog::error("[rigColibri] catalog list threw: {}", e.what());
-			m_chat.setPhase(ColibriPhase::Error);
-			m_chat.setStatusText(std::string("catalog list failed: ") + e.what());
+			setColibriPhase(ColibriPhase::Error);
+			setColibriStatus(std::string("catalog list failed: ") + e.what());
 		}
 	}).detach();
 }
 
 void ColibriWindow::cancelDownload() {
 	m_downloadEpoch.fetch_add(1);
-	m_runtime.cancelModelDownload();
+	runtime().cancelModelDownload();
 	m_downloadDone = 0.0;
 	m_downloadTotal = 0.0;
 	{
@@ -167,15 +153,15 @@ void ColibriWindow::cancelDownload() {
 		m_installPhase.clear();
 	}
 	refreshInstalled();
-	m_chat.setPhase(ColibriPhase::ChoosingModel);
-	m_chat.setStatusText("Download cancelled");
+	setColibriPhase(ColibriPhase::ChoosingModel);
+	setColibriStatus("Download cancelled");
 }
 
 void ColibriWindow::beginDownload(const std::string& modelId) {
-	const std::uint16_t port = claimPort();
+	const std::uint16_t port = m_backend->claimPort();
 	if (port == 0) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText("could not claim a loopback port");
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus("could not claim a loopback port");
 		return;
 	}
 	m_downloadEpoch.fetch_add(1);
@@ -186,174 +172,62 @@ void ColibriWindow::beginDownload(const std::string& modelId) {
 		std::lock_guard lock(m_listMu);
 		m_installPhase.clear();
 	}
-	m_chat.setPhase(ColibriPhase::Downloading);
-	m_chat.setStatusText("Downloading " + modelId + "...");
-	if (!m_runtime.startModelDownload(modelId, port)) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText(m_runtime.lastError());
+	setColibriPhase(ColibriPhase::Downloading);
+	setColibriStatus("Downloading " + modelId + "...");
+	if (!runtime().startModelDownload(modelId, port)) {
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus(runtime().lastError());
 	}
 }
 
 void ColibriWindow::beginServeInstalled(const ColibriModelInfo& model) {
 	if (model.path.empty()) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText("installed model has no path");
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus("installed model has no path");
 		return;
 	}
-	if (m_chat.phase() == ColibriPhase::Starting) {
+	if (colibriPhase() == ColibriPhase::Starting) {
 		return;
 	}
-	const std::uint16_t port = claimPort();
-	if (port == 0) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText("could not claim a loopback port");
-		return;
-	}
-	m_startCancel = false;
 	m_startElapsed = 0.f;
-	m_chat.setPhase(ColibriPhase::Starting);
-	m_chat.setStatusText("Selecting " + model.id + "...");
-	std::thread([this, model, port]() {
-		try {
-			if (m_startCancel) {
-				return;
-			}
-			if (!m_runtime.selectInstalledModel(model.path, port)) {
-				if (!m_startCancel) {
-					m_chat.setPhase(ColibriPhase::Error);
-					m_chat.setStatusText(m_runtime.lastError());
-				}
-				return;
-			}
-			if (m_startCancel) {
-				return;
-			}
-			m_chat.setStatusText(
-				"Starting coli (loading the model into RAM can take a while)...");
-			if (!m_runtime.startServe()) {
-				if (!m_startCancel) {
-					m_chat.setPhase(ColibriPhase::Error);
-					m_chat.setStatusText(m_runtime.lastError());
-				}
-				return;
-			}
-			waitUntilHealthy();
-		} catch (const std::exception& e) {
-			spdlog::error("[rigColibri] start installed threw: {}", e.what());
-			if (!m_startCancel) {
-				m_chat.setPhase(ColibriPhase::Error);
-				m_chat.setStatusText(std::string("start failed: ") + e.what());
-			}
-		}
-	}).detach();
-}
-
-void ColibriWindow::waitUntilHealthy() {
-	m_chat.setStatusText("spawned - waiting for engine on port " +
-						 std::to_string(m_runtime.port()));
-	for (int i = 0; i < 600; ++i) {
-		if (m_startCancel) {
-			m_runtime.stopServe();
-			return;
-		}
-		std::string detail;
-		const auto health = m_runtime.probeHealth(detail);
-		m_chat.setStatusText(detail);
-		if (health == ColibriRuntime::Health::Ok) {
-			json st;
-			std::string modelId = m_runtime.modelId();
-			std::string backend;
-			std::string gpuName;
-			if (m_runtime.statusJson(st)) {
-				const json server = jsonObject(st, "server");
-				const json setup = jsonObject(st, "setup");
-				const std::string fromStatus = jsonString(server, "model_id");
-				if (!fromStatus.empty()) {
-					modelId = fromStatus;
-				} else if (modelId.empty()) {
-					modelId = jsonString(server, "model");
-				}
-				backend = jsonString(setup, "backend");
-				if (backend.empty()) {
-					backend = jsonString(server, "backend");
-				}
-				gpuName = jsonString(setup, "gpu");
-			}
-			const auto port = m_runtime.port();
-			m_chat.setPort(port);
-			m_chat.setModelId(modelId);
-			std::string listen = "Local colibri listening on 127.0.0.1:" + std::to_string(port);
-			if (!backend.empty()) {
-				listen += " [" + backend;
-				if (!gpuName.empty() && backend != "cpu") {
-					listen += " / " + gpuName;
-				}
-				listen += "]";
-			}
-			m_chat.appendLine(ColibriTranscriptLine::Kind::System, listen);
-			m_chat.setStatusText(modelId.empty() ? "Ready" : ("Ready - " + modelId));
-			// Phase last so the UI never draws Ready with half-updated chat state.
-			m_chat.setPhase(ColibriPhase::Ready);
-			return;
-		}
-		std::this_thread::sleep_for(std::chrono::milliseconds(500));
-	}
-	if (!m_startCancel) {
-		m_chat.setPhase(ColibriPhase::Error);
-		m_chat.setStatusText("coli did not become healthy in time - " + m_chat.statusText());
+	setColibriPhase(ColibriPhase::Starting);
+	setColibriStatus("Selecting " + model.id + "...");
+	if (!m_backend->start(model.path)) {
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus(m_backend->status().detail);
 	}
 }
 
 void ColibriWindow::beginServe() {
-	if (m_chat.phase() == ColibriPhase::Starting) {
+	if (colibriPhase() == ColibriPhase::Starting) {
 		return;
 	}
-	m_startCancel = false;
 	m_startElapsed = 0.f;
-	m_chat.setPhase(ColibriPhase::Starting);
-	m_chat.setStatusText("Starting coli (loading the model into RAM can take a while)...");
-	std::thread([this]() {
-		try {
-			if (m_startCancel) {
-				return;
-			}
-			if (!m_runtime.startServe()) {
-				if (!m_startCancel) {
-					m_chat.setPhase(ColibriPhase::Error);
-					m_chat.setStatusText(m_runtime.lastError());
-				}
-				return;
-			}
-			waitUntilHealthy();
-		} catch (const std::exception& e) {
-			spdlog::error("[rigColibri] start threw: {}", e.what());
-			if (!m_startCancel) {
-				m_chat.setPhase(ColibriPhase::Error);
-				m_chat.setStatusText(std::string("start failed: ") + e.what());
-			}
-		}
-	}).detach();
+	setColibriPhase(ColibriPhase::Starting);
+	setColibriStatus("Starting coli (loading the model into RAM can take a while)...");
+	// Empty model: the downloaded model is already in setup.json.
+	if (!m_backend->start({})) {
+		setColibriPhase(ColibriPhase::Error);
+		setColibriStatus(m_backend->status().detail);
+	}
 }
-
 void ColibriWindow::cancelStart() {
-	m_startCancel = true;
-	m_runtime.stopServe();
+	m_backend->stop();
 	refreshInstalled();
-	m_chat.setPhase(ColibriPhase::ChoosingModel);
-	m_chat.setStatusText("Start cancelled");
+	setColibriPhase(ColibriPhase::ChoosingModel);
+	setColibriStatus("Start cancelled");
 }
 
 void ColibriWindow::openModelPicker(bool showCatalog) {
-	m_startCancel = true;
-	m_runtime.stopServe();
+	m_backend->stop();
 	refreshInstalled();
 	m_showCatalog = showCatalog;
-	m_chat.setPhase(ColibriPhase::ChoosingModel);
+	setColibriPhase(ColibriPhase::ChoosingModel);
 	if (showCatalog) {
-		m_chat.setStatusText("Pick a model to download or Start an installed one");
+		setColibriStatus("Pick a model to download or Start an installed one");
 		beginListCatalog();
 	} else {
-		m_chat.setStatusText("Start another installed model, or download more");
+		setColibriStatus("Start another installed model, or download more");
 	}
 }
 
@@ -374,9 +248,32 @@ void ColibriWindow::tick() {
 		}
 	}
 
-	const auto phase = m_chat.phase();
+	const auto phase = colibriPhase();
 	if (phase == ColibriPhase::Starting) {
 		m_startElapsed += engine ? engine->getDeltaTime() : 0.05f;
+		const LlmBackendStatus st = m_backend->status();
+		if (st.ready) {
+			std::string listen = "Local colibri listening";
+			LlmEndpoint ep;
+			if (m_backend->endpoint(ep)) {
+				listen += " on 127.0.0.1:" + std::to_string(ep.port);
+			}
+			if (st.actualBackend != "unavailable" && !st.actualBackend.empty()) {
+				listen += " [" + st.actualBackend;
+				if (!st.actualDevice.empty() && st.actualBackend != "cpu") {
+					listen += " / " + st.actualDevice;
+				}
+				listen += "]";
+			}
+			m_chat.appendLine(LlmTranscriptLine::Kind::System, listen);
+			setColibriStatus(st.detail);
+			setColibriPhase(ColibriPhase::Ready);
+		} else if (!st.pending) {
+			setColibriStatus(st.detail);
+			setColibriPhase(ColibriPhase::Error);
+		} else {
+			setColibriStatus(st.detail);
+		}
 		return;
 	}
 	if (phase != ColibriPhase::Downloading) {
@@ -394,10 +291,10 @@ void ColibriWindow::tick() {
 	std::thread([this, epoch]() {
 		try {
 			json st;
-			const bool ok = m_runtime.statusJson(st);
+			const bool ok = runtime().statusJson(st);
 			m_pollBusy = false;
 			if (!ok || m_downloadEpoch.load() != epoch ||
-				m_chat.phase() != ColibriPhase::Downloading) {
+				colibriPhase() != ColibriPhase::Downloading) {
 				return;
 			}
 			const json install = jsonObject(st, "install");
@@ -411,11 +308,11 @@ void ColibriWindow::tick() {
 			}
 			if (phaseName == "error" || phaseName == "interrupted") {
 				m_downloadEpoch.fetch_add(1);
-				m_chat.setPhase(ColibriPhase::Error);
-				m_chat.setStatusText(msg.empty() ? phaseName : msg);
+				setColibriPhase(ColibriPhase::Error);
+				setColibriStatus(msg.empty() ? phaseName : msg);
 			} else if (phaseName == "ready" || phaseName == "started") {
 				if (m_downloadEpoch.load() != epoch ||
-					m_chat.phase() != ColibriPhase::Downloading) {
+					colibriPhase() != ColibriPhase::Downloading) {
 					return;
 				}
 				m_downloadEpoch.fetch_add(1);
@@ -430,8 +327,8 @@ void ColibriWindow::tick() {
 }
 
 void ColibriWindow::drawInstall() {
-	const auto phase = m_chat.phase();
-	const std::string status = m_chat.statusText();
+	const auto phase = colibriPhase();
+	const std::string status = colibriStatus();
 	const std::string modelsFolder = ColibriPaths::modelsDir();
 	ImGui::TextWrapped("%s", status.c_str());
 	ImGui::TextDisabled("Models folder: %s", modelsFolder.c_str());
@@ -440,10 +337,10 @@ void ColibriWindow::drawInstall() {
 	if (phase == ColibriPhase::NoRuntime || phase == ColibriPhase::Error) {
 		if (ImGui::Button("Retry")) {
 			refreshPhase();
-			if (ColibriPaths::runtimePresent() && m_runtime.prepare()) {
+			if (ColibriPaths::runtimePresent() && runtime().prepare()) {
 				refreshInstalled();
-				m_chat.setPhase(ColibriPhase::ChoosingModel);
-				m_chat.setStatusText("Choose an installed model or download another");
+				setColibriPhase(ColibriPhase::ChoosingModel);
+				setColibriStatus("Choose an installed model or download another");
 			}
 		}
 		return;
@@ -493,8 +390,7 @@ void ColibriWindow::drawInstall() {
 						beginDownload(m.id);
 					}
 					ImGui::SameLine();
-					ImGui::TextWrapped("%s - %.1f GB (may not fit)", m.id.c_str(),
-									   m.downloadGb);
+					ImGui::TextWrapped("%s - %.1f GB (may not fit)", m.id.c_str(), m.downloadGb);
 					if (!m.estimateWhere.empty()) {
 						ImGui::TextDisabled("%.1f tok/s - %s", m.estimateTokS,
 											m.estimateWhere.c_str());
@@ -504,9 +400,8 @@ void ColibriWindow::drawInstall() {
 						beginDownload(m.id);
 					}
 					ImGui::SameLine();
-					const std::string label =
-						m.id + (m.recommended ? " (recommended)" : "") + " - " +
-						std::to_string(m.downloadGb) + " GB";
+					const std::string label = m.id + (m.recommended ? " (recommended)" : "") +
+											  " - " + std::to_string(m.downloadGb) + " GB";
 					ImGui::TextWrapped("%s", label.c_str());
 					if (!m.estimateWhere.empty()) {
 						ImGui::TextDisabled("%.1f tok/s - %s", m.estimateTokS,
@@ -566,23 +461,23 @@ void ColibriWindow::drawInstall() {
 }
 
 void ColibriWindow::drawReadyModelBar() {
-	const std::string modelId = m_chat.modelId().empty() ? m_runtime.modelId() : m_chat.modelId();
+	const std::string modelId = m_backend->status().loadedModel;
 	ImGui::TextWrapped("Model: %s", modelId.empty() ? "(unknown)" : modelId.c_str());
 	if (ImGui::Button("Change model...")) {
-		m_chat.appendLine(ColibriTranscriptLine::Kind::System,
+		m_chat.appendLine(LlmTranscriptLine::Kind::System,
 						  "Stopped serve - pick another installed model");
 		openModelPicker(false);
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Download more...")) {
-		m_chat.appendLine(ColibriTranscriptLine::Kind::System,
+		m_chat.appendLine(LlmTranscriptLine::Kind::System,
 						  "Stopped serve - catalog opens for download");
 		openModelPicker(true);
 	}
 	ImGui::TextDisabled("Switching reloads the engine (can take minutes on big MoE models).");
 #if defined(__aarch64__) || defined(__arm__) || defined(_M_ARM64) || defined(_M_ARM)
-	ImGui::TextDisabled(
-		"Pi: Colibri is CPU-only here. AI HAT+ 2 LLMs use hailo-ollama (1B-1.5B GenAI zoo), not this pack.");
+	ImGui::TextDisabled("Pi: Colibri is CPU-only here. AI HAT+ 2 LLMs use hailo-ollama (1B-1.5B "
+						"GenAI zoo), not this pack.");
 #endif
 	ImGui::Separator();
 }
@@ -628,7 +523,7 @@ void ColibriWindow::drawComposer() {
 
 	ImGui::SameLine();
 	const bool canSend =
-		m_chat.phase() == ColibriPhase::Ready && !m_chat.busy() && hasText(m_input);
+		colibriPhase() == ColibriPhase::Ready && !m_chat.busy() && hasText(m_input);
 	if ((ImGui::Button("Send") || submitted) && canSend) {
 		const std::string text = m_input;
 		m_input.clear();
@@ -638,20 +533,20 @@ void ColibriWindow::drawComposer() {
 }
 
 void ColibriWindow::renderContents() {
-	if (m_chat.phase() == ColibriPhase::NoRuntime) {
+	if (colibriPhase() == ColibriPhase::NoRuntime) {
 		refreshPhase();
-		if (ColibriPaths::runtimePresent() && m_runtime.prepare()) {
+		if (ColibriPaths::runtimePresent() && runtime().prepare()) {
 			refreshInstalled();
-			m_chat.setPhase(ColibriPhase::ChoosingModel);
-			m_chat.setStatusText("Choose an installed model or download another");
+			setColibriPhase(ColibriPhase::ChoosingModel);
+			setColibriStatus("Choose an installed model or download another");
 		}
 	}
 
-	const std::string status = m_chat.statusText();
+	const std::string status = colibriStatus();
 	ImGui::TextDisabled("%s", status.c_str());
 	ImGui::Separator();
 
-	const auto phase = m_chat.phase();
+	const auto phase = colibriPhase();
 	if (phase == ColibriPhase::Downloading || phase == ColibriPhase::Starting ||
 		phase == ColibriPhase::ChoosingModel || phase == ColibriPhase::NoModel ||
 		phase == ColibriPhase::ListingModels || phase == ColibriPhase::Error ||
@@ -665,14 +560,14 @@ void ColibriWindow::renderContents() {
 }
 
 void ColibriWindow::renderFooter() {
-	if (m_chat.phase() != ColibriPhase::Ready) {
+	if (colibriPhase() != ColibriPhase::Ready) {
 		return;
 	}
 	drawComposer();
 }
 
 float ColibriWindow::footerHeight() const {
-	if (m_chat.phase() != ColibriPhase::Ready) {
+	if (colibriPhase() != ColibriPhase::Ready) {
 		return 0.f;
 	}
 	if (m_chat.hasPendingWrite()) {
