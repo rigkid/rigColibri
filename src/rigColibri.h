@@ -34,6 +34,7 @@ class rigColibri : public IPack {
 
 	bool init() override;
 	void setup() override;
+	void update(float deltaTime) override;
 	void cleanup() override;
 
 	ColibriPrefs& prefs() { return m_prefs; }

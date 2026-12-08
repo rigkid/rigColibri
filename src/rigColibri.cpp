@@ -131,15 +131,13 @@ void rigColibri::setup() {
 		wm->showWindow("Colibri");
 	}
 
-	if (auto* ecs = engine->getECSManager()) {
-		ecs->registerSystem("rigColibri.tick", SystemPhase::Update, [this]() {
-			if (m_window) {
-				m_window->tick();
-			}
-		});
-	}
-
 	spdlog::info("[rigColibri] setup - window registered");
+}
+
+void rigColibri::update(float /*deltaTime*/) {
+	if (m_window) {
+		m_window->tick();
+	}
 }
 
 void rigColibri::cleanup() {
