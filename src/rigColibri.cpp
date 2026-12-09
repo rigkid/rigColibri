@@ -101,7 +101,7 @@ void rigColibri::setup() {
 		return;
 	}
 
-	Mui* mui = authorMui(*engine);
+	Mui* mui = rigImGui::mui(engine);
 	auto* wm = mui ? mui->getWindowManager() : nullptr;
 	if (!wm) {
 		spdlog::warn("[rigColibri] no Mui - skip Colibri window (need rigImGui)");
@@ -117,15 +117,13 @@ void rigColibri::setup() {
 	applyPrefsToWindow();
 	registerBuiltinTools();
 
-	if (auto* ui = engine->getUiManager()) {
-		ui->registerViewAction("Colibri", [wm]() {
-			if (!wm) {
-				return;
-			}
-			const bool vis = wm->getWindowVisibility("Colibri");
-			wm->setWindowVisible("Colibri", !vis);
-		});
-	}
+	mui->registerViewAction("Colibri", [wm]() {
+		if (!wm) {
+			return;
+		}
+		const bool vis = wm->getWindowVisibility("Colibri");
+		wm->setWindowVisible("Colibri", !vis);
+	});
 
 	if (m_opts.windowVisible) {
 		wm->showWindow("Colibri");

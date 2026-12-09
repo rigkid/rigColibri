@@ -116,7 +116,7 @@ void ColibriRigWorksApp::setup() {
 		registerRigWorksTools(llm->chat(), project, workspaceRoot);
 	}
 
-	if (auto* mui = rigkit::authorMui(*m_engine)) {
+	if (auto* mui = rigkit::rigImGui::mui(m_engine)) {
 		mui->setFirstRunHostDockLayout({"Colibri"});
 	}
 
