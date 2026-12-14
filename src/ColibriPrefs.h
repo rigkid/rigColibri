@@ -13,10 +13,10 @@ namespace rigkit {
  *          app on this machine reuses the same downloads.
  */
 struct ColibriPrefs {
-	std::string workspace; ///< Tool jail root; empty = AppPaths::getUserDataDir().
-	std::string modelsDir; ///< Empty = ColibriPaths::defaultModelsDir() (shared).
-	int fixedPort = 0;	   ///< 0 = claim a free loopback port each start.
-	int maxTokens = 512;   ///< Cap completion length (coli defaults to full context).
+	std::string workspace;	  ///< Tool jail root; empty = AppPaths::getUserDataDir().
+	std::string modelsDir;	  ///< Empty = ColibriPaths::defaultModelsDir() (shared).
+	int fixedPort = 0;		  ///< 0 = claim a free loopback port each start.
+	int maxTokens = 512;	  ///< Cap completion length (coli defaults to full context).
 	int contextTokens = 4096; ///< Engine CTX; lower frees VRAM for expert cache.
 	/**
 	 * @brief Coli `--gpu` device list written into setup.json before start.

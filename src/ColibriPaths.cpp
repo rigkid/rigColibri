@@ -1,7 +1,7 @@
 #include "ColibriPaths.h"
 
-#include "ProcessStdio.h"
 #include "core/util/AppPaths.h"
+#include "ProcessStdio.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -184,7 +184,7 @@ std::uint64_t freeBytesForModels() {
 	}
 	return 0;
 #else
-	struct statvfs st {};
+	struct statvfs st{};
 	if (statvfs(p.c_str(), &st) == 0) {
 		return static_cast<std::uint64_t>(st.f_bavail) * static_cast<std::uint64_t>(st.f_frsize);
 	}

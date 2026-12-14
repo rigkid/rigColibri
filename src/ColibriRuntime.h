@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "ProcessStdio.h"
 #include "core/json.h"
+#include "ProcessStdio.h"
 
 namespace rigkit {
 
